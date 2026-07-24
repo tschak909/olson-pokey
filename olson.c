@@ -11,6 +11,12 @@
 #include "note.h"
 
 /**
+ * @brief stereo pokey defines
+ */
+#define POKEY2_READ  (*(struct __pokey_read*)0xD210)
+#define POKEY2_WRITE (*(struct __pokey_write*)0xD210)
+
+/**
  * @brief MAX # of notes
  */
 #define MAX_NOTES 101
@@ -462,7 +468,7 @@ void immediateVBI()
             uint8_t *d = &score.voice[currentVoice].notes[idx[currentVoice]].dur;
             uint8_t pc = 0;
 
-            if (vol<15)
+            if (vol<10)
             {
                 if (!faderCnt)
                 {
@@ -482,15 +488,19 @@ void immediateVBI()
                 {
                 case 0:
                     POKEY_WRITE.audc1=0xA0;
+                    POKEY2_WRITE.audc1=0xA0;
                     break;
                 case 1:
                     POKEY_WRITE.audc2=0xA0;
+                    POKEY2_WRITE.audc2=0xA0;
                     break;
                 case 2:
                     POKEY_WRITE.audc3=0xA0;
+                    POKEY2_WRITE.audc3=0xA0;
                     break;
                 case 3:
                     POKEY_WRITE.audc4=0xA0;
+                    POKEY2_WRITE.audc4=0xA0;
                     break;
                 }
             }
@@ -501,15 +511,19 @@ void immediateVBI()
                 {
                 case 0:
                     POKEY_WRITE.audc1=0xA0 + vol;
+                    POKEY2_WRITE.audc1=0xA0 + vol;
                     break;
                 case 1:
                     POKEY_WRITE.audc2=0xA0 + vol;
+                    POKEY2_WRITE.audc2=0xA0 + vol;
                     break;
                 case 2:
                     POKEY_WRITE.audc3=0xA0 + vol;
+                    POKEY2_WRITE.audc3=0xA0 + vol;
                     break;
                 case 3:
-                    POKEY_WRITE.audc4=0xA0 + vol;
+                    POKEY_WRITE.audc4=0xA0 + vol + 4;
+                    POKEY2_WRITE.audc4=0xA0 + vol + 4;
                     break;
                 }
             }
@@ -518,15 +532,19 @@ void immediateVBI()
             {
             case 0:
                 POKEY_WRITE.audf1=*p;
+                POKEY2_WRITE.audf1=*p+2;
                 break;
             case 1:
                 POKEY_WRITE.audf2=*p;
+                POKEY2_WRITE.audf2=*p+2;
                 break;
             case 2:
                 POKEY_WRITE.audf3=*p;
+                POKEY2_WRITE.audf3=*p+2;
                 break;
             case 3:
                 POKEY_WRITE.audf4=*p;
+                POKEY2_WRITE.audf4=*p;
                 break;
             }
 
@@ -627,9 +645,16 @@ void init(void)
     // Set sane initial values for POKEY, clear squares, zero volume
     POKEY_WRITE.audf1=POKEY_WRITE.audf2=POKEY_WRITE.audf3=POKEY_WRITE.audf4=0;
     POKEY_WRITE.audc1=POKEY_WRITE.audc2=POKEY_WRITE.audc3=POKEY_WRITE.audc4=0xA0;
+    POKEY2_WRITE.audf1=POKEY_WRITE.audf2=POKEY_WRITE.audf3=POKEY_WRITE.audf4=0;
+    POKEY2_WRITE.audc1=POKEY_WRITE.audc2=POKEY_WRITE.audc3=POKEY_WRITE.audc4=0xA0;
+
+    // enable
+    POKEY_WRITE.skctl=0x03;
+    POKEY2_WRITE.skctl=0x03;
 
     // 64kHz master clock, no interrupts.
     POKEY_WRITE.audctl=0;
+    POKEY2_WRITE.audctl=0;
 
     setDeferredVBI();
     pic();
