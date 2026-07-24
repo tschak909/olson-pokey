@@ -6,6 +6,13 @@
 
 #include <stdint.h>
 #include <atari.h>
+#include <string.h>
+
+/**
+ * @brief gr8 display
+ */
+unsigned char *screen = (unsigned char *)0x1150;
+
 #include "pic.h"
 #include "dlist.h"
 #include "note.h"
@@ -34,6 +41,7 @@ extern void __fastcall__ vbi(void);
 /**
  * @brief NTSC values for note durations
  */
+#define DUR_DOTWHOLE     133+67
 #define DUR_WHOLE        133
 #define DUR_DOTHALF      100
 #define DUR_HALF         67
@@ -41,6 +49,24 @@ extern void __fastcall__ vbi(void);
 #define DUR_EIGHTH       17
 #define DUR_SIXTEENTH    8
 #define DUR_THIRTYSECOND 4
+
+/**
+ * @brief caption text
+ */
+const unsigned char caption[] = {
+    // "boards of canada - olson                "
+    0x62,0x6F,0x61,0x72,0x64,0x73,0x00,0x6F,0x66,0x00,
+    0x63,0x61,0x6E,0x61,0x64,0x61,0x00,0x0D,0x00,0x6F,
+    0x6C,0x73,0x6F,0x6E,
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+
+    // "music has the right to children (1998)  "
+    0x6D,0x75,0x73,0x69,0x63,0x00,0x68,0x61,0x73,0x00,
+    0x74,0x68,0x65,0x00,0x72,0x69,0x67,0x68,0x74,0x00,
+    0x74,0x6F,0x00,0x63,0x68,0x69,0x6C,0x64,0x72,0x65,
+    0x6E,0x00,0x08,0x11,0x19,0x19,0x18,0x09,0x00,0x00
+};
 
 /**
  * @brief Duration counters in VBLANKS
@@ -415,8 +441,14 @@ Score coda =
             /* Voice 0 */
             {
                 {
-                    {E2,DUR_WHOLE},
-                    {F2,DUR_HALF},
+                    {E2,DUR_DOTWHOLE},
+                    {F2S,DUR_HALF},
+                    {G2S,DUR_DOTWHOLE},
+
+                    {E2,DUR_DOTWHOLE},
+                    {F2S,DUR_HALF},
+                    {G2S,DUR_DOTWHOLE},
+
                     {0,0}
                 }
             },
@@ -424,8 +456,14 @@ Score coda =
             /* Voice 1 */
             {
                 {
-                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_DOTWHOLE},
                     {A2S,DUR_HALF},
+                    {C3S,DUR_DOTWHOLE},
+
+                    {G2S,DUR_DOTWHOLE},
+                    {A2S,DUR_HALF},
+                    {C3S,DUR_DOTWHOLE},
+
                     {0,0}
                 }
             },
@@ -433,8 +471,14 @@ Score coda =
             /* Voice 2 */
             {
                 {
-                    {G3S,DUR_WHOLE},
-                    {A3S,DUR_HALF},
+                    {G3S,DUR_DOTWHOLE},
+                    {G3S,DUR_HALF},
+                    {D3S,DUR_DOTWHOLE},
+
+                    {G3S,DUR_DOTWHOLE},
+                    {G3S,DUR_HALF},
+                    {D3S,DUR_DOTWHOLE},
+
                     {0,0}
                 }
             },
@@ -442,24 +486,78 @@ Score coda =
             /* Voice 3 */
             {
                 {
-                    {E3,DUR_WHOLE},
-                    {F2,DUR_HALF},
+                    {E3,DUR_DOTWHOLE},
+                    {D2S,DUR_HALF},
+                    {F3,DUR_DOTWHOLE},
+
+                    {E3,DUR_DOTWHOLE},
+                    {D2S,DUR_HALF},
+                    {F3,DUR_DOTWHOLE},
+
                     {255,255}
                 }
             }
         }
     };
 
+static uint16_t frame_count;
+static uint8_t cluster_count;
+static uint8_t glitch_mode=0;
 
 void immediateVBI()
 {
-    if (score.voice[3].notes[idx[3]].pitch == 255 &&
+    if (movement == SCORE &&
+        score.voice[3].notes[idx[3]].pitch == 255 &&
         score.voice[3].notes[idx[3]].dur == 255)
     {
         idx[0]=idx[1]=idx[2]=idx[3]=0;
-        movement++;
+
+        movement=CODA;
+    }
+    else if (movement == CODA &&
+             coda.voice[3].notes[idx[3]].pitch == 255 &&
+             coda.voice[3].notes[idx[3]].dur == 255)
+    {
+        idx[0]=idx[1]=idx[2]=idx[3]=0;
+
+        movement=END;
     }
 
+    if (!glitch_mode)
+    {
+        if (frame_count < 480)
+        {
+            if (POKEY_READ.random & 0x80)
+            {
+                OS.sdlst = (void *)POKEY_READ.random;
+            }
+            else
+            {
+                OS.sdlst = &dlist;
+            }
+        }
+        else
+        {
+            glitch_mode=1;
+        }
+    }
+    else
+    {
+        if (frame_count > 1800)
+            if (POKEY_READ.random & 0x80)
+            {
+                cluster_count=30;
+                frame_count = 0;
+            }
+
+        if (cluster_count)
+        {
+            OS.sdlst = POKEY_READ.random + 0xF200;
+            cluster_count--;
+        }
+        else
+            OS.sdlst = &dlist;
+    }
     if (movement == SCORE)
     {
         for (currentVoice=0;currentVoice<4;currentVoice++)
@@ -475,6 +573,16 @@ void immediateVBI()
                     faderCnt=fader << 5;
                     vol++;
                     fader--;
+
+                    if (OS.color2 < 0xA4)
+                    {
+                        OS.color2++;
+                    }
+
+                    if (OS.color1 < 0xAF)
+                    {
+                        OS.color1++;
+                    }
                 }
                 else
                     faderCnt--;
@@ -571,15 +679,19 @@ void immediateVBI()
                 {
                 case 0:
                     POKEY_WRITE.audc1=0xA0;
+                    POKEY2_WRITE.audc1=0xA0;
                     break;
                 case 1:
                     POKEY_WRITE.audc2=0xA0;
+                    POKEY2_WRITE.audc2=0xA0;
                     break;
                 case 2:
                     POKEY_WRITE.audc3=0xA0;
+                    POKEY2_WRITE.audc3=0xA0;
                     break;
                 case 3:
                     POKEY_WRITE.audc4=0xA0;
+                    POKEY2_WRITE.audc4=0xA0;
                     break;
                 }
             }
@@ -590,15 +702,19 @@ void immediateVBI()
                 {
                 case 0:
                     POKEY_WRITE.audc1=0xA0 + vol;
+                    POKEY2_WRITE.audc1=0xA0 + vol;
                     break;
                 case 1:
                     POKEY_WRITE.audc2=0xA0 + vol;
+                    POKEY2_WRITE.audc2=0xA0 + vol;
                     break;
                 case 2:
                     POKEY_WRITE.audc3=0xA0 + vol;
+                    POKEY2_WRITE.audc3=0xA0 + vol;
                     break;
                 case 3:
                     POKEY_WRITE.audc4=0xA0 + vol;
+                    POKEY2_WRITE.audc4=0xA0 + vol;
                     break;
                 }
             }
@@ -607,41 +723,57 @@ void immediateVBI()
             {
             case 0:
                 POKEY_WRITE.audf1=*p;
+                POKEY2_WRITE.audf1=*p+2;
                 break;
             case 1:
                 POKEY_WRITE.audf2=*p;
+                POKEY2_WRITE.audf2=*p+2;
                 break;
             case 2:
                 POKEY_WRITE.audf3=*p;
+                POKEY2_WRITE.audf3=*p+2;
                 break;
             case 3:
                 POKEY_WRITE.audf4=*p;
+                POKEY2_WRITE.audf4=*p;
                 break;
             }
 
             if (*d)
+            {
+                if (!(framecnt & 0x1f) && vol > 0)
+                    vol--;
                 (*d)--;
+            }
             else
+            {
                 idx[currentVoice]++;
-
+                vol=10;
+            }
         }
     }
     else if (movement == END)
     {
         POKEY_WRITE.audf1=POKEY_WRITE.audf2=POKEY_WRITE.audf3=POKEY_WRITE.audf4=0; // fin.
+        POKEY2_WRITE.audf1=POKEY2_WRITE.audf2=POKEY2_WRITE.audf3=POKEY2_WRITE.audf4=0; // fin.
     }
 
     // Increment frame counter
+    frame_count++;
     framecnt++;
 }
 
 void pic()
 {
+    OS.color1=0xA0;
+    OS.color2=0xA0;
+    memcpy(screen,pic_gr8,0x1E00);
     OS.sdlst = &dlist;
 }
 
 void init(void)
 {
+    pic();
     // Set sane initial values for POKEY, clear squares, zero volume
     POKEY_WRITE.audf1=POKEY_WRITE.audf2=POKEY_WRITE.audf3=POKEY_WRITE.audf4=0;
     POKEY_WRITE.audc1=POKEY_WRITE.audc2=POKEY_WRITE.audc3=POKEY_WRITE.audc4=0xA0;
@@ -657,7 +789,6 @@ void init(void)
     POKEY2_WRITE.audctl=0;
 
     setDeferredVBI();
-    pic();
 }
 
 void olson(void)

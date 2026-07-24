@@ -2,6 +2,8 @@
  * @brief olson display list for mode f (320x192x1)
  */
 
+extern const unsigned char caption[];
+
 static void dlist =
     {
         DL_BLK8,
@@ -9,7 +11,7 @@ static void dlist =
         DL_BLK8,
 
         DL_LMS(DL_MAP320x1x1),
-        &pic_gr8,
+        0x1150,
         DL_MAP320x1x1,
         DL_MAP320x1x1,
         DL_MAP320x1x1,
@@ -114,7 +116,7 @@ static void dlist =
         DL_MAP320x1x1, // 4K boundary!
 
         DL_LMS(DL_MAP320x1x1),   // so we have to pick back up
-        &pic_gr8[0xEB0],      // in the middle of the image
+        0x2000,      // in the middle of the image
         DL_MAP320x1x1,
         DL_MAP320x1x1,
         DL_MAP320x1x1,
@@ -199,21 +201,15 @@ static void dlist =
         DL_MAP320x1x1,
         DL_MAP320x1x1,
         DL_MAP320x1x1,
-        DL_MAP320x1x1,
 
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
+        DL_BLK2,
+        DL_LMS(DL_CHR40x8x1),
+        &caption,
+        DL_CHR40x8x1,
+        DL_BLK2,
 
-        DL_MAP320x1x1,
-        DL_MAP320x1x1,
+        DL_LMS(DL_MAP320x1x1),
+        0x2E10,
         DL_MAP320x1x1,
         DL_MAP320x1x1,
         DL_MAP320x1x1,
