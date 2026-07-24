@@ -1,0 +1,652 @@
+/**
+ * @brief olson
+ * @author Boards of Canada (Sandison/Eoin)
+ * @transcribed Thomas Cherryhomes
+ */
+
+#include <stdint.h>
+#include <atari.h>
+#include "pic.h"
+#include "dlist.h"
+#include "note.h"
+
+/**
+ * @brief MAX # of notes
+ */
+#define MAX_NOTES 101
+
+/**
+ * @brief prototype to set immediate VBI handler safely using SETVBV.
+ */
+extern void __fastcall__ setDeferredVBI(void);
+
+/**
+ * @brief VBI wrapper
+ */
+extern void __fastcall__ vbi(void);
+
+/**
+ * @brief NTSC values for note durations
+ */
+#define DUR_WHOLE        133
+#define DUR_DOTHALF      100
+#define DUR_HALF         67
+#define DUR_QUARTER      33
+#define DUR_EIGHTH       17
+#define DUR_SIXTEENTH    8
+#define DUR_THIRTYSECOND 4
+
+/**
+ * @brief Duration counters in VBLANKS
+ */
+uint8_t dur[4]={0,0,0,0};
+
+/**
+ * @brief Score index
+ */
+uint8_t idx[4]={0,0,0,0};
+
+/**
+ * @brief global frame counter
+ */
+uint8_t framecnt=0;
+
+/**
+ * @brief global volume fader
+ */
+uint8_t vol=0;
+
+/**
+ * @brief global volume fader delay
+ */
+uint8_t fader=15;
+uint16_t faderCnt=0;
+
+/**
+ * @brief current voice
+ */
+uint8_t currentVoice=0;
+
+/**
+ * @brief enum for movement
+ */
+enum _movement
+    {
+        SCORE,
+        CODA,
+        END
+    } movement = SCORE;
+
+/**
+ * @brief score element structure
+ */
+typedef struct _note
+{
+    uint8_t pitch;
+    uint8_t dur;
+} Note;
+
+/**
+ * @brief A single voice of the score (0-3)
+ */
+typedef struct _voice
+{
+    Note notes[MAX_NOTES];
+} Voice;
+
+/**
+ * @brief pointers to all four voices.
+ */
+typedef struct _score
+{
+    Voice voice[4];
+} Score;
+
+/**
+ * @brief score for main
+ */
+Score score =
+    {
+        {
+            /* Voice 0 */
+            {
+                {
+                    {E2,DUR_WHOLE},
+                    {E2,DUR_HALF},
+                    {F2S,DUR_HALF},
+                    {F2,DUR_WHOLE},
+                    {F2,DUR_WHOLE},
+
+                    {E2,DUR_WHOLE},
+                    {E2,DUR_HALF},
+                    {F2S,DUR_HALF},
+                    {F2,DUR_WHOLE},
+                    {F2,DUR_WHOLE},
+
+                    {E2,DUR_WHOLE},
+                    {E2,DUR_HALF},
+                    {F2S,DUR_HALF},
+                    {F2,DUR_WHOLE},
+                    {F2,DUR_WHOLE},
+
+                    {E2,DUR_WHOLE},
+                    {E2,DUR_HALF},
+                    {F2S,DUR_HALF},
+                    {F2,DUR_WHOLE},
+                    {F2,DUR_WHOLE},
+
+                    {E2,DUR_WHOLE},
+                    {E2,DUR_HALF},
+                    {F2S,DUR_HALF},
+                    {F2,DUR_WHOLE},
+                    {F2,DUR_WHOLE},
+
+                    {E2,DUR_WHOLE},
+                    {E2,DUR_HALF},
+                    {F2S,DUR_HALF},
+                    {F2,DUR_WHOLE},
+                    {F2,DUR_WHOLE},
+
+                    {E2,DUR_WHOLE},
+                    {E2,DUR_HALF},
+                    {F2S,DUR_HALF},
+                    {F2,DUR_WHOLE},
+                    {F2,DUR_WHOLE},
+
+                    {E2,DUR_WHOLE},
+                    {E2,DUR_HALF},
+                    {F2S,DUR_HALF},
+                    {F2,DUR_WHOLE},
+                    {F2,DUR_WHOLE},
+
+                    {0,0}
+                }
+            },
+
+            /* Voice 1 */
+            {
+                {
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_HALF},
+                    {A2S,DUR_HALF},
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_WHOLE},
+
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_HALF},
+                    {A2S,DUR_HALF},
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_WHOLE},
+
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_HALF},
+                    {A2S,DUR_HALF},
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_WHOLE},
+
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_HALF},
+                    {A2S,DUR_HALF},
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_WHOLE},
+
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_HALF},
+                    {A2S,DUR_HALF},
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_WHOLE},
+
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_HALF},
+                    {A2S,DUR_HALF},
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_WHOLE},
+
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_HALF},
+                    {A2S,DUR_HALF},
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_WHOLE},
+
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_HALF},
+                    {A2S,DUR_HALF},
+                    {G2S,DUR_WHOLE},
+                    {G2S,DUR_WHOLE},
+
+                    {0,0}
+                }
+            },
+
+            /* Voice 2 */
+            {
+                {
+                    {B2,DUR_WHOLE},
+                    {B2,DUR_HALF},
+                    {C3S,DUR_HALF},
+                    {C3S,DUR_WHOLE},
+                    {C3S,DUR_WHOLE},
+
+                    {B2,DUR_WHOLE},
+                    {B2,DUR_HALF},
+                    {C3S,DUR_HALF},
+                    {C3S,DUR_WHOLE},
+                    {C3S,DUR_WHOLE},
+
+                    {B2,DUR_WHOLE},
+                    {B2,DUR_HALF},
+                    {C3S,DUR_HALF},
+                    {C3S,DUR_WHOLE},
+                    {C3S,DUR_WHOLE},
+
+                    {B2,DUR_WHOLE},
+                    {B2,DUR_HALF},
+                    {C3S,DUR_HALF},
+                    {C3S,DUR_WHOLE},
+                    {C3S,DUR_WHOLE},
+
+                    {B2,DUR_WHOLE},
+                    {B2,DUR_HALF},
+                    {C3S,DUR_HALF},
+                    {C3S,DUR_WHOLE},
+                    {C3S,DUR_WHOLE},
+
+                    {B2,DUR_WHOLE},
+                    {B2,DUR_HALF},
+                    {C3S,DUR_HALF},
+                    {C3S,DUR_WHOLE},
+                    {C3S,DUR_WHOLE},
+
+                    {B2,DUR_WHOLE},
+                    {B2,DUR_HALF},
+                    {C3S,DUR_HALF},
+                    {C3S,DUR_WHOLE},
+                    {C3S,DUR_WHOLE},
+
+                    {B2,DUR_WHOLE},
+                    {B2,DUR_HALF},
+                    {C3S,DUR_HALF},
+                    {C3S,DUR_WHOLE},
+                    {C3S,DUR_WHOLE},
+
+                    {0,0}
+                }
+            },
+
+            /* Voice 3 */
+            {
+                {
+                    {0,DUR_WHOLE},
+                    {0,DUR_WHOLE},
+                    {0,DUR_WHOLE},
+                    {0,DUR_WHOLE},
+                    {0,DUR_WHOLE},
+                    {0,DUR_WHOLE},
+                    {0,DUR_WHOLE},
+                    {0,DUR_DOTHALF},
+
+
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {F4S,DUR_DOTHALF},
+                    {F4S,DUR_EIGHTH},
+                    {0,DUR_THIRTYSECOND},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {0,DUR_THIRTYSECOND},
+
+                    {G3S,DUR_THIRTYSECOND},
+                    {A3S,DUR_EIGHTH},
+                    {G3S,DUR_DOTHALF},
+                    {G3S,DUR_WHOLE},
+                    {0,DUR_THIRTYSECOND},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {C4S,DUR_SIXTEENTH},
+
+                    {0,DUR_SIXTEENTH},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {C4S,DUR_SIXTEENTH},
+
+                    {G3S,DUR_THIRTYSECOND},
+                    {A3S,DUR_EIGHTH},
+                    {G3S,DUR_DOTHALF},
+
+                    {G3S,DUR_WHOLE},
+
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {F4S,DUR_DOTHALF},
+                    {F4S,DUR_EIGHTH},
+                    {0,DUR_THIRTYSECOND},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {0,DUR_THIRTYSECOND},
+
+                    {G3S,DUR_THIRTYSECOND},
+                    {A3S,DUR_EIGHTH},
+                    {G3S,DUR_DOTHALF},
+                    {G3S,DUR_WHOLE},
+                    {0,DUR_THIRTYSECOND},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {C4S,DUR_SIXTEENTH},
+
+                    {0,DUR_SIXTEENTH},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {C4S,DUR_SIXTEENTH},
+
+                    {G3S,DUR_THIRTYSECOND},
+                    {A3S,DUR_EIGHTH},
+                    {G3S,DUR_DOTHALF},
+
+                    {G3S,DUR_WHOLE},
+
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {F4S,DUR_DOTHALF},
+                    {F4S,DUR_EIGHTH},
+                    {0,DUR_THIRTYSECOND},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {0,DUR_THIRTYSECOND},
+
+                    {G3S,DUR_THIRTYSECOND},
+                    {A3S,DUR_EIGHTH},
+                    {G3S,DUR_DOTHALF},
+                    {G3S,DUR_WHOLE},
+                    {0,DUR_THIRTYSECOND},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {C4S,DUR_SIXTEENTH},
+
+                    {0,DUR_SIXTEENTH},
+
+                    {C4S,DUR_THIRTYSECOND},
+                    {D4S,DUR_EIGHTH},
+                    {C4S,DUR_DOTHALF},
+                    {C4S,DUR_SIXTEENTH},
+
+                    {G3S,DUR_THIRTYSECOND},
+                    {A3S,DUR_EIGHTH},
+                    {G3S,DUR_DOTHALF},
+
+                    {G3S,DUR_WHOLE},
+
+                    {255,255}
+                }
+            }
+        }
+    };
+
+/**
+ * @brief score for coda
+ */
+Score coda =
+    {
+        {
+            /* Voice 0 */
+            {
+                {
+                    {E2,DUR_WHOLE},
+                    {F2,DUR_HALF},
+                    {0,0}
+                }
+            },
+
+            /* Voice 1 */
+            {
+                {
+                    {G2S,DUR_WHOLE},
+                    {A2S,DUR_HALF},
+                    {0,0}
+                }
+            },
+
+            /* Voice 2 */
+            {
+                {
+                    {G3S,DUR_WHOLE},
+                    {A3S,DUR_HALF},
+                    {0,0}
+                }
+            },
+
+            /* Voice 3 */
+            {
+                {
+                    {E3,DUR_WHOLE},
+                    {F2,DUR_HALF},
+                    {255,255}
+                }
+            }
+        }
+    };
+
+
+void immediateVBI()
+{
+    if (score.voice[3].notes[idx[3]].pitch == 255 &&
+        score.voice[3].notes[idx[3]].dur == 255)
+    {
+        idx[0]=idx[1]=idx[2]=idx[3]=0;
+        movement++;
+    }
+
+    if (movement == SCORE)
+    {
+        for (currentVoice=0;currentVoice<4;currentVoice++)
+        {
+            uint8_t *p = &score.voice[currentVoice].notes[idx[currentVoice]].pitch;
+            uint8_t *d = &score.voice[currentVoice].notes[idx[currentVoice]].dur;
+            uint8_t pc = 0;
+
+            if (vol<15)
+            {
+                if (!faderCnt)
+                {
+                    faderCnt=fader << 5;
+                    vol++;
+                    fader--;
+                }
+                else
+                    faderCnt--;
+            }
+
+            if (!*p)
+            {
+                // We're asking this voice to be quiet.
+
+                switch(currentVoice)
+                {
+                case 0:
+                    POKEY_WRITE.audc1=0xA0;
+                    break;
+                case 1:
+                    POKEY_WRITE.audc2=0xA0;
+                    break;
+                case 2:
+                    POKEY_WRITE.audc3=0xA0;
+                    break;
+                case 3:
+                    POKEY_WRITE.audc4=0xA0;
+                    break;
+                }
+            }
+            else
+            {
+                // set voice to global volume
+                switch(currentVoice)
+                {
+                case 0:
+                    POKEY_WRITE.audc1=0xA0 + vol;
+                    break;
+                case 1:
+                    POKEY_WRITE.audc2=0xA0 + vol;
+                    break;
+                case 2:
+                    POKEY_WRITE.audc3=0xA0 + vol;
+                    break;
+                case 3:
+                    POKEY_WRITE.audc4=0xA0 + vol;
+                    break;
+                }
+            }
+
+            switch (currentVoice)
+            {
+            case 0:
+                POKEY_WRITE.audf1=*p;
+                break;
+            case 1:
+                POKEY_WRITE.audf2=*p;
+                break;
+            case 2:
+                POKEY_WRITE.audf3=*p;
+                break;
+            case 3:
+                POKEY_WRITE.audf4=*p;
+                break;
+            }
+
+            if (*d)
+                (*d)--;
+            else
+                idx[currentVoice]++;
+        }
+
+    }
+    else if (movement == CODA)
+    {
+        for (currentVoice=0;currentVoice<4;currentVoice++)
+        {
+            uint8_t *p = &coda.voice[currentVoice].notes[idx[currentVoice]].pitch;
+            uint8_t *d = &coda.voice[currentVoice].notes[idx[currentVoice]].dur;
+            uint8_t pc = 0;
+
+            if (!*p)
+            {
+                // We're asking this voice to be quiet.
+
+                switch(currentVoice)
+                {
+                case 0:
+                    POKEY_WRITE.audc1=0xA0;
+                    break;
+                case 1:
+                    POKEY_WRITE.audc2=0xA0;
+                    break;
+                case 2:
+                    POKEY_WRITE.audc3=0xA0;
+                    break;
+                case 3:
+                    POKEY_WRITE.audc4=0xA0;
+                    break;
+                }
+            }
+            else
+            {
+                // set voice to global volume
+                switch(currentVoice)
+                {
+                case 0:
+                    POKEY_WRITE.audc1=0xA0 + vol;
+                    break;
+                case 1:
+                    POKEY_WRITE.audc2=0xA0 + vol;
+                    break;
+                case 2:
+                    POKEY_WRITE.audc3=0xA0 + vol;
+                    break;
+                case 3:
+                    POKEY_WRITE.audc4=0xA0 + vol;
+                    break;
+                }
+            }
+
+            switch (currentVoice)
+            {
+            case 0:
+                POKEY_WRITE.audf1=*p;
+                break;
+            case 1:
+                POKEY_WRITE.audf2=*p;
+                break;
+            case 2:
+                POKEY_WRITE.audf3=*p;
+                break;
+            case 3:
+                POKEY_WRITE.audf4=*p;
+                break;
+            }
+
+            if (*d)
+                (*d)--;
+            else
+                idx[currentVoice]++;
+
+        }
+    }
+    else if (movement == END)
+    {
+        POKEY_WRITE.audf1=POKEY_WRITE.audf2=POKEY_WRITE.audf3=POKEY_WRITE.audf4=0; // fin.
+    }
+
+    // Increment frame counter
+    framecnt++;
+}
+
+void pic()
+{
+    OS.sdlst = &dlist;
+}
+
+void init(void)
+{
+    // Set sane initial values for POKEY, clear squares, zero volume
+    POKEY_WRITE.audf1=POKEY_WRITE.audf2=POKEY_WRITE.audf3=POKEY_WRITE.audf4=0;
+    POKEY_WRITE.audc1=POKEY_WRITE.audc2=POKEY_WRITE.audc3=POKEY_WRITE.audc4=0xA0;
+
+    // 64kHz master clock, no interrupts.
+    POKEY_WRITE.audctl=0;
+
+    setDeferredVBI();
+    pic();
+}
+
+void olson(void)
+{
+    while(1);
+}
+
+void done(void)
+{
+}
+
+void main(void)
+{
+    init();
+    olson();
+    done();
+}
